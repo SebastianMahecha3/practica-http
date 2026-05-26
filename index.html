@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Servidor HTTP — Sistemas Operativos</title>
+
+  <!-- Google Fonts: Bebas Neue (display) + DM Sans (body) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,600;1,300&display=swap" rel="stylesheet" />
+
+  <style>
+    /* =====================================================
+       CSS VARIABLES & RESET
+    ===================================================== */
+    :root {
+      --bg:          #050c18;
+      --bg-card:     #0a1628;
+      --bg-card2:    #0d1f3c;
+      --navy:        #0f2447;
+      --accent:      #00d4ff;
+      --accent2:     #0077ff;
+      --accent3:     #7b2fff;
+      --gold:        #ffd166;
+      --text:        #e8f0fe;
+      --text-muted:  #7a9ac0;
+      --border:      rgba(0, 212, 255, 0.18);
+      --glow:        0 0 24px rgba(0, 212, 255, 0.45);
+      --radius:      14px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 300;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* =====================================================
+       BACKGROUND GRID TEXTURE
+    ===================================================== */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0, 212, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 212, 255, 0.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Radial glow behind hero */
+    body::after {
+      content: '';
+      position: fixed;
+      top: -10vh;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 80vw;
+      height: 60vh;
+      background: radial-gradient(ellipse, rgba(0, 119, 255, 0.12) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    section, header, footer, nav { position: relative; z-index: 1; }
+
+    /* =====================================================
+       NAVBAR / CLOCK BAR
+    ===================================================== */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 40px;
+      background: rgba(5, 12, 24, 0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .topbar-brand {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.4rem;
+      letter-spacing: 2px;
+      color: var(--accent);
+    }
+
+    /* Real-time clock */
+    #clock-display {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+    }
+
+    #clock-time {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.6rem;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-shadow: 0 0 12px rgba(0,212,255,0.6);
+    }
+
+    #clock-date {
+      font-size: 0.7rem;
+      font-weight: 400;
+      color: var(--text-muted);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    /* Pulsing dot */
+    .live-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: #00ff88;
+      border-radius: 50%;
+      margin-right: 6px;
+      animation: pulse-dot 1.4s ease-in-out infinite;
+      box-shadow: 0 0 8px #00ff88;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.4; transform: scale(0.7); }
+    }
+
+    /* =====================================================
+       HERO SECTION
+    ===================================================== */
+    .hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 80px 20px 60px;
+      text-align: center;
+    }
+
+    .hero-label {
+      font-size: 0.75rem;
+      letter-spacing: 5px;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 16px;
+      opacity: 0;
+      animation: fade-up 0.8s ease forwards 0.2s;
+    }
+
+    .hero-title {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(2.8rem, 8vw, 6rem);
+      line-height: 0.95;
+      letter-spacing: 4px;
+      background: linear-gradient(135deg, #ffffff 30%, var(--accent) 80%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 40px;
+      opacity: 0;
+      animation: fade-up 0.8s ease forwards 0.4s;
+    }
+
+    /* Image wrapper with animated border */
+    .hero-img-wrap {
+      position: relative;
+      display: inline-block;
+      border-radius: 20px;
+      cursor: pointer;
+      opacity: 0;
+      animation: fade-up 0.8s ease forwards 0.6s;
+    }
+
+    /* Animated gradient border via pseudo-element */
+    .hero-img-wrap::before {
+      content: '';
+      position: absolute;
+      inset: -3px;
+      border-radius: 23px;
+      background: linear-gradient(90deg, var(--accent), var(--accent3), var(--accent2), var(--accent));
+      background-size: 300% 100%;
+      animation: border-spin 3s linear infinite;
+      z-index: -1;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+
+    .hero-img-wrap:hover::before { opacity: 1; }
+
+    @keyframes border-spin {
+      0%   { background-position: 0% 50%; }
+      100% { background-position: 300% 50%; }
+    }
+
+    .hero-img {
+      display: block;
+      max-width: min(700px, 90vw);
+      width: 100%;
+      height: auto;
+      border-radius: 18px;
+      object-fit: cover;
+      transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+                  box-shadow 0.5s ease;
+      aspect-ratio: 16/9;
+      background: var(--bg-card2);
+    }
+
+    .hero-img-wrap:hover .hero-img {
+      transform: scale(1.045);
+      box-shadow: 0 0 50px rgba(0, 212, 255, 0.35), 0 20px 60px rgba(0,0,0,0.6);
+    }
+
+    /* Overlay text on hover */
+    .hero-img-overlay {
+      position: absolute;
+      inset: 0;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(180deg, transparent 30%, rgba(5,12,24,0.85) 100%);
+      opacity: 0;
+      transition: opacity 0.4s ease;
+      pointer-events: none;
+    }
+
+    .hero-img-wrap:hover .hero-img-overlay { opacity: 1; }
+
+    .hero-img-overlay-text {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(1.8rem, 5vw, 3.5rem);
+      letter-spacing: 5px;
+      color: #fff;
+      text-shadow: var(--glow);
+      padding: 0 20px;
+      text-align: center;
+    }
+
+    /* =====================================================
+       SECTION COMMONS
+    ===================================================== */
+    .section-wrap {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 70px 24px;
+    }
+
+    .section-tag {
+      font-size: 0.7rem;
+      letter-spacing: 5px;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .section-title {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.5rem);
+      letter-spacing: 3px;
+      line-height: 1;
+      margin-bottom: 48px;
+      color: var(--text);
+    }
+
+    .section-title span {
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* =====================================================
+       MEMBER CARDS
+    ===================================================== */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 24px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border-radius: var(--radius);
+      border: 1px solid transparent;
+      padding: 30px 24px;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.35s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.35s ease;
+    }
+
+    /* Colored top accent bar */
+    .card::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      border-radius: var(--radius) var(--radius) 0 0;
+      background: var(--card-color, var(--accent));
+    }
+
+    .card:hover {
+      transform: translateY(-8px) scale(1.02);
+      box-shadow: 0 0 30px color-mix(in srgb, var(--card-color) 40%, transparent),
+                  0 20px 40px rgba(0,0,0,0.5);
+      border-color: color-mix(in srgb, var(--card-color) 30%, transparent);
+    }
+
+    /* Card colors per member */
+    .card:nth-child(1) { --card-color: #00d4ff; }
+    .card:nth-child(2) { --card-color: #7b2fff; }
+    .card:nth-child(3) { --card-color: #ff6b6b; }
+    .card:nth-child(4) { --card-color: #ffd166; }
+    .card:nth-child(5) { --card-color: #06d6a0; }
+
+    .card-number {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 3rem;
+      color: var(--card-color, var(--accent));
+      line-height: 1;
+      opacity: 0.2;
+      position: absolute;
+      top: 12px;
+      right: 20px;
+    }
+
+    .card-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--card-color) 18%, transparent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 18px;
+      font-size: 1.4rem;
+    }
+
+    .card-name {
+      font-weight: 600;
+      font-size: 1.05rem;
+      color: #fff;
+      margin-bottom: 6px;
+    }
+
+    .card-role {
+      font-size: 0.75rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--card-color, var(--accent));
+      font-weight: 400;
+    }
+
+    /* =====================================================
+       HTTP INFO SECTION
+    ===================================================== */
+    .http-section {
+      background: var(--bg-card);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .http-inner {
+      display: flex;
+      gap: 40px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+
+    .http-badge {
+      flex-shrink: 0;
+      width: 90px;
+      height: 90px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, var(--accent2), var(--accent3));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.5rem;
+      box-shadow: 0 0 30px rgba(0,119,255,0.4);
+    }
+
+    .http-text p {
+      font-size: 0.975rem;
+      line-height: 1.8;
+      color: var(--text-muted);
+      max-width: 680px;
+    }
+
+    .http-text p + p { margin-top: 12px; }
+
+    .http-text strong { color: var(--text); font-weight: 600; }
+
+    .http-chips {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 20px;
+    }
+
+    .chip {
+      padding: 5px 14px;
+      border-radius: 100px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .chip-blue  { background: rgba(0,119,255,0.15); color: var(--accent2); border: 1px solid rgba(0,119,255,0.3); }
+    .chip-cyan  { background: rgba(0,212,255,0.1);  color: var(--accent);  border: 1px solid rgba(0,212,255,0.25); }
+    .chip-green { background: rgba(6,214,160,0.1);  color: #06d6a0;        border: 1px solid rgba(6,214,160,0.25); }
+
+    /* =====================================================
+       INTERACTIVE / CONFETTI SECTION
+    ===================================================== */
+    .interactive-section {
+      text-align: center;
+    }
+
+    .interactive-section .section-title { margin-bottom: 20px; }
+
+    .btn-server {
+      margin-top: 32px;
+      padding: 18px 44px;
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.3rem;
+      letter-spacing: 3px;
+      color: var(--bg);
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border: none;
+      border-radius: 100px;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.2s ease, box-shadow 0.3s ease;
+      box-shadow: 0 0 0 rgba(0,212,255,0);
+    }
+
+    .btn-server::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.15);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .btn-server:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 40px rgba(0,212,255,0.5), 0 8px 30px rgba(0,0,0,0.4);
+    }
+
+    .btn-server:hover::after { opacity: 1; }
+    .btn-server:active { transform: scale(0.97); }
+
+    /* Success message */
+    #server-msg {
+      display: none;
+      margin-top: 30px;
+      padding: 18px 32px;
+      border-radius: var(--radius);
+      background: rgba(6,214,160,0.12);
+      border: 1px solid rgba(6,214,160,0.35);
+      color: #06d6a0;
+      font-size: 1.1rem;
+      font-weight: 600;
+      letter-spacing: 1px;
+      animation: pop-in 0.5s cubic-bezier(0.34,1.56,0.64,1) forwards;
+    }
+
+    @keyframes pop-in {
+      from { transform: scale(0.5); opacity: 0; }
+      to   { transform: scale(1);   opacity: 1; }
+    }
+
+    /* Canvas for confetti */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* =====================================================
+       FOOTER
+    ===================================================== */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 24px;
+      text-align: center;
+      background: rgba(5, 12, 24, 0.9);
+    }
+
+    .footer-uni {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.3rem;
+      letter-spacing: 3px;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .footer-sub {
+      font-size: 0.78rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .footer-line {
+      width: 50px;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      margin: 14px auto 14px;
+      border-radius: 2px;
+    }
+
+    /* =====================================================
+       UTILITY / ANIMATIONS
+    ===================================================== */
+    @keyframes fade-up {
+      from { opacity: 0; transform: translateY(24px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .divider {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border), transparent);
+      margin: 0;
+    }
+
+    /* Responsive */
+    @media (max-width: 600px) {
+      .topbar { padding: 12px 20px; }
+      .http-inner { flex-direction: column; }
+      .http-badge { width: 64px; height: 64px; font-size: 1.8rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- =====================================================
+     CONFETTI CANVAS (fixed overlay)
+===================================================== -->
+<canvas id="confetti-canvas"></canvas>
+
+<!-- =====================================================
+     TOP BAR — Branding + Real-time Clock
+===================================================== -->
+<nav class="topbar">
+  <span class="topbar-brand">HTTP &bull; Sistemas Operativos</span>
+  <div id="clock-display">
+    <span id="clock-time">00:00:00</span>
+    <span id="clock-date"><span class="live-dot"></span>EN VIVO</span>
+  </div>
+</nav>
+
+<!-- =====================================================
+     HERO — Group image + title
+===================================================== -->
+<section class="hero">
+  <p class="hero-label">Proyecto Final &mdash; Apache2 &bull; Linux</p>
+  <h1 class="hero-title">Nuestro Grupo</h1>
+
+  <!-- Imagen del grupo: debe llamarse grupo.jpg y estar en la misma carpeta -->
+  <div class="hero-img-wrap">
+    <img
+      src="grupo.jpg"
+      alt="Foto del grupo"
+      class="hero-img"
+      onerror="this.style.background='linear-gradient(135deg,#0a1628,#0f2447)';this.alt='grupo.jpg — Coloca la imagen aquí';"
+    />
+    <div class="hero-img-overlay">
+      <span class="hero-img-overlay-text">Nuestro Grupo</span>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- =====================================================
+     MEMBERS SECTION
+===================================================== -->
+<div class="section-wrap">
+  <p class="section-tag">El equipo</p>
+  <h2 class="section-title">Integrantes del <span>Grupo</span></h2>
+
+  <div class="cards-grid">
+
+    <!-- Integrante 1 -->
+    <div class="card">
+      <span class="card-number">01</span>
+      <div class="card-icon">👑</div>
+      <p class="card-name">Integrante 1</p>
+      <p class="card-role">Líder</p>
+    </div>
+
+    <!-- Integrante 2 -->
+    <div class="card">
+      <span class="card-number">02</span>
+      <div class="card-icon">💻</div>
+      <p class="card-name">Integrante 2</p>
+      <p class="card-role">Desarrollador</p>
+    </div>
+
+    <!-- Integrante 3 -->
+    <div class="card">
+      <span class="card-number">03</span>
+      <div class="card-icon">🎨</div>
+      <p class="card-name">Integrante 3</p>
+      <p class="card-role">Diseñador</p>
+    </div>
+
+    <!-- Integrante 4 -->
+    <div class="card">
+      <span class="card-number">04</span>
+      <div class="card-icon">🔍</div>
+      <p class="card-name">Integrante 4</p>
+      <p class="card-role">QA</p>
+    </div>
+
+    <!-- Integrante 5 (opcional, eliminar si son menos) -->
+    <div class="card">
+      <span class="card-number">05</span>
+      <div class="card-icon">⚙️</div>
+      <p class="card-name">Integrante 5</p>
+      <p class="card-role">DevOps</p>
+    </div>
+
+  </div>
+</div>
+
+<div class="divider"></div>
+
+<!-- =====================================================
+     HTTP INFO SECTION
+===================================================== -->
+<section class="http-section">
+  <div class="section-wrap">
+    <p class="section-tag">Infraestructura</p>
+    <h2 class="section-title">Nuestro Servidor <span>HTTP</span></h2>
+
+    <div class="http-inner">
+      <div class="http-badge">🌐</div>
+      <div class="http-text">
+        <p>
+          <strong>HTTP (HyperText Transfer Protocol)</strong> es el protocolo de comunicación
+          que permite la transferencia de información en la web. Funciona bajo el modelo
+          cliente-servidor: el navegador envía una solicitud (<em>request</em>) y el servidor
+          responde con el recurso solicitado, como esta página HTML.
+        </p>
+        <p>
+          Esta página está siendo servida por <strong>Apache2</strong>, uno de los servidores
+          HTTP de código abierto más utilizados en el mundo, corriendo sobre un sistema
+          operativo <strong>Linux</strong>. Apache escucha en el puerto 80 (HTTP) o 443 (HTTPS)
+          y entrega los archivos del directorio raíz configurado (<code>/var/www/html</code>
+          por defecto).
+        </p>
+        <p>
+          Gracias a Apache2 en Linux podemos alojar contenido web de forma eficiente,
+          segura y altamente configurable, lo cual es fundamental en entornos de producción
+          reales y en el aprendizaje práctico de Sistemas Operativos.
+        </p>
+        <div class="http-chips">
+          <span class="chip chip-blue">Apache2</span>
+          <span class="chip chip-green">Linux</span>
+          <span class="chip chip-cyan">HTTP/1.1</span>
+          <span class="chip chip-blue">Puerto 80</span>
+          <span class="chip chip-green">Open Source</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- =====================================================
+     INTERACTIVE SECTION — Confetti button
+===================================================== -->
+<section class="interactive-section">
+  <div class="section-wrap">
+    <p class="section-tag">Estado del servidor</p>
+    <h2 class="section-title">¿Está <span>Funcionando</span>?</h2>
+    <p style="color:var(--text-muted); max-width:480px; margin:0 auto; font-size:0.95rem; line-height:1.7;">
+      Presiona el botón para verificar que el servidor HTTP está respondiendo correctamente
+      y celebrar con una animación.
+    </p>
+
+    <button class="btn-server" onclick="launchCelebration()">
+      ✅ &nbsp;Verificar Servidor
+    </button>
+
+    <div id="server-msg">
+      🎉 &nbsp;¡Servidor HTTP funcionando correctamente!
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- =====================================================
+     FOOTER
+===================================================== -->
+<footer>
+  <p class="footer-uni">Universidad — Nombre de tu Institución</p>
+  <div class="footer-line"></div>
+  <p class="footer-sub">Sistemas Operativos &bull; &copy; 2025</p>
+</footer>
+
+<!-- =====================================================
+     JAVASCRIPT
+===================================================== -->
+<script>
+  /* --------------------------------------------------
+     1. REAL-TIME CLOCK
+  -------------------------------------------------- */
+  (function tickClock() {
+    const timeEl = document.getElementById('clock-time');
+    const dateEl = document.getElementById('clock-date');
+
+    const days   = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+    const months = ['Ene','Feb','Mar','Abr','May','Jun',
+                    'Jul','Ago','Sep','Oct','Nov','Dic'];
+
+    function pad(n) { return String(n).padStart(2, '0'); }
+
+    function update() {
+      const now = new Date();
+      const h  = pad(now.getHours());
+      const m  = pad(now.getMinutes());
+      const s  = pad(now.getSeconds());
+      timeEl.textContent = `${h}:${m}:${s}`;
+
+      const dow = days[now.getDay()];
+      const d   = pad(now.getDate());
+      const mo  = months[now.getMonth()];
+      const yr  = now.getFullYear();
+      dateEl.innerHTML = `<span class="live-dot"></span>${dow} ${d} ${mo} ${yr}`;
+    }
+
+    update();
+    setInterval(update, 1000);
+  })();
+
+  /* --------------------------------------------------
+     2. CONFETTI ENGINE
+  -------------------------------------------------- */
+  const canvas  = document.getElementById('confetti-canvas');
+  const ctx     = canvas.getContext('2d');
+  let particles = [];
+  let animating = false;
+
+  // Resize canvas to viewport
+  function resizeCanvas() {
+    canvas.width  = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  // Particle constructor
+  function Particle(x, y) {
+    this.x  = x;
+    this.y  = y;
+    this.vx = (Math.random() - 0.5) * 14;
+    this.vy = -(Math.random() * 14 + 6);
+    this.size   = Math.random() * 9 + 4;
+    this.color  = `hsl(${Math.random() * 360},90%,60%)`;
+    this.spin   = (Math.random() - 0.5) * 0.4;
+    this.angle  = Math.random() * Math.PI * 2;
+    this.gravity = 0.45;
+    this.drag    = 0.97;
+    this.life    = 1;
+    this.fade    = Math.random() * 0.012 + 0.008;
+    this.shape   = Math.random() < 0.5 ? 'rect' : 'circle';
+  }
+
+  Particle.prototype.update = function() {
+    this.vx  *= this.drag;
+    this.vy  += this.gravity;
+    this.x   += this.vx;
+    this.y   += this.vy;
+    this.angle += this.spin;
+    this.life -= this.fade;
+  };
+
+  Particle.prototype.draw = function() {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, this.life);
+    ctx.fillStyle   = this.color;
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+    if (this.shape === 'rect') {
+      ctx.fillRect(-this.size / 2, -this.size / 2, this.size, this.size * 0.5);
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, this.size / 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  };
+
+  // Burst from multiple origin points
+  function burst(count) {
+    const origins = [
+      { x: canvas.width * 0.2, y: canvas.height * 0.6 },
+      { x: canvas.width * 0.5, y: canvas.height * 0.5 },
+      { x: canvas.width * 0.8, y: canvas.height * 0.6 },
+    ];
+    origins.forEach(o => {
+      for (let i = 0; i < count; i++) {
+        particles.push(new Particle(o.x, o.y));
+      }
+    });
+  }
+
+  function animateConfetti() {
+    if (!animating) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    particles = particles.filter(p => p.life > 0);
+    particles.forEach(p => { p.update(); p.draw(); });
+    if (particles.length > 0) {
+      requestAnimationFrame(animateConfetti);
+    } else {
+      animating = false;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  /* --------------------------------------------------
+     3. BUTTON ACTION
+  -------------------------------------------------- */
+  function launchCelebration() {
+    // Show message
+    const msg = document.getElementById('server-msg');
+    msg.style.display = 'block';
+    // Re-trigger animation on repeated clicks
+    msg.style.animation = 'none';
+    void msg.offsetWidth; // reflow
+    msg.style.animation = '';
+
+    // Fire confetti
+    particles = [];
+    animating = true;
+    burst(80);
+    animateConfetti();
+
+    // Second wave after 400ms
+    setTimeout(() => burst(60), 400);
+    // Third wave
+    setTimeout(() => burst(50), 800);
+  }
+</script>
+
+</body>
+</html>
